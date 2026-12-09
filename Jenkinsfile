@@ -46,12 +46,12 @@ pipeline {
                 bat '''
                     @echo off
                     if not exist ChatApp.slnx exit /b 1
-                    if not exist ChatApp.Api\Dockerfile exit /b 1
-                    if not exist ChatApp.Api.Tests\ChatApp.Api.Tests.csproj exit /b 1
-                    if not exist frontend\Dockerfile exit /b 1
-                    if not exist frontend\nginx.conf exit /b 1
-                    if not exist helm\chatapp\Chart.yaml exit /b 1
-                    if not exist helm\chatapp\files\01-schema.sql exit /b 1
+                    if not exist ChatApp.Api\\Dockerfile exit /b 1
+                    if not exist ChatApp.Api.Tests\\ChatApp.Api.Tests.csproj exit /b 1
+                    if not exist frontend\\Dockerfile exit /b 1
+                    if not exist frontend\\nginx.conf exit /b 1
+                    if not exist helm\\chatapp\\Chart.yaml exit /b 1
+                    if not exist helm\\chatapp\\files\\01-schema.sql exit /b 1
                     echo Required ChatApp files found.
                 '''
             }
@@ -71,7 +71,7 @@ pipeline {
             steps {
                 powershell '''
                     $ErrorActionPreference = 'Stop'
-                    $path = Join-Path $env:WORKSPACE 'frontend\nginx.conf'
+                    $path = Join-Path $env:WORKSPACE 'frontend\\nginx.conf'
                     $content = [System.IO.File]::ReadAllText($path)
                     $content = $content.Replace('http://chatapp-api:8080', 'http://chatapp-jenkins-backend:8080')
                     [System.IO.File]::WriteAllText($path, $content, (New-Object System.Text.UTF8Encoding($false)))
@@ -86,9 +86,9 @@ pipeline {
             steps {
                 bat '''
                     @echo off
-                    docker build -f ChatApp.Api\Dockerfile -t "%API_IMAGE%" .
+                    docker build -f ChatApp.Api\\Dockerfile -t "%API_IMAGE%" .
                     if errorlevel 1 exit /b 1
-                    docker build -f frontend\Dockerfile -t "%FRONTEND_IMAGE%" .
+                    docker build -f frontend\\Dockerfile -t "%FRONTEND_IMAGE%" .
                     if errorlevel 1 exit /b 1
                     docker run --rm --entrypoint nginx "%FRONTEND_IMAGE%" -t
                     if errorlevel 1 exit /b 1
