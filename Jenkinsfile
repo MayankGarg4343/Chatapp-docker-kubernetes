@@ -1,18 +1,23 @@
-
 pipeline {
     agent any
 
     options {
         timestamps()
-        timeout(time: 30, unit: 'MINUTES')
+        timeout(time: 60, unit: 'MINUTES')
+        disableConcurrentBuilds()
     }
 
     environment {
-        REGISTRY = "dockercontainerpractice-gdfvepeggefmdwes.azurecr.io"
-        ACR_NAME = "dockercontainerpractice"
-        AZURE_SUBSCRIPTION_ID = "06bd843a-1daf-42de-8098-16a83d65f23a"
-        RESOURCE_GROUP = "docker-practice"
-        DEPLOY_HOST = "20.2.91.198"
+        REGISTRY = 'chatappacr1.azurecr.io'
+        ACR_NAME = 'chatappacr1'
+        AZURE_SUBSCRIPTION_ID = '836e3081-476f-4692-ad1f-4dac219dbc8f'
+        RESOURCE_GROUP = 'rg-chatapp-aks'
+        AKS_CLUSTER = 'aks-chatapp'
+        K8S_NAMESPACE = 'chatapp-jenkins'
+        HELM_RELEASE = 'chatapp-jenkins'
+        CHART_PATH = 'helm/chatapp'
+        API_SERVICE = 'chatapp-jenkins-backend'
+        POSTGRES_SERVICE = 'chatapp-jenkins-postgres'
     }
 
     stages {
@@ -25,210 +30,198 @@ pipeline {
         stage('Set Image Tag') {
             steps {
                 script {
-                    env.IMAGE_TAG = sh(
-                        script: 'git rev-parse --short=12 HEAD',
+                    env.IMAGE_TAG = bat(
+                        script: '@git rev-parse --short=12 HEAD',
                         returnStdout: true
                     ).trim()
-
-                    env.API_IMAGE =
-                        "${env.REGISTRY}/chatapp-api:${env.IMAGE_TAG}"
-
-                    env.FRONTEND_IMAGE =
-                        "${env.REGISTRY}/chatapp-frontend:${env.IMAGE_TAG}"
-
-                    echo "Image tag: ${env.IMAGE_TAG}"
+                    env.API_IMAGE = "${env.REGISTRY}/chatapp-api:${env.IMAGE_TAG}"
+                    env.FRONTEND_IMAGE = "${env.REGISTRY}/chatapp-frontend:${env.IMAGE_TAG}"
+                    echo "Building ChatApp images with tag ${env.IMAGE_TAG}"
                 }
             }
         }
 
         stage('Validate Project Files') {
             steps {
-                sh '''
-                    set -e
-                    test -f ChatApp.Api/Dockerfile
-                    test -f frontend/Dockerfile
-                    test -f frontend/nginx.conf
-                    test -f deploy/compose.yaml
-                    test -f database/init/01-schema.sql
-                    echo "Required ChatApp files found."
+                bat '''
+                    @echo off
+                    if not exist ChatApp.slnx exit /b 1
+                    if not exist ChatApp.Api\Dockerfile exit /b 1
+                    if not exist ChatApp.Api.Tests\ChatApp.Api.Tests.csproj exit /b 1
+                    if not exist frontend\Dockerfile exit /b 1
+                    if not exist frontend\nginx.conf exit /b 1
+                    if not exist helm\chatapp\Chart.yaml exit /b 1
+                    if not exist helm\chatapp\files\01-schema.sql exit /b 1
+                    echo Required ChatApp files found.
                 '''
             }
         }
 
         stage('Build and Test API') {
             steps {
-                sh '''
-                    docker run --rm \
-                      -v "$WORKSPACE:/src" \
-                      -w /src \
-                      mcr.microsoft.com/dotnet/sdk:10.0 \
-                      dotnet test ChatApp.slnx
+                bat '''
+                    @echo off
+                    docker run --rm -v "%WORKSPACE%:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet test ChatApp.slnx --configuration Release
+                    if errorlevel 1 exit /b 1
+                '''
+            }
+        }
+
+        stage('Prepare Frontend for AKS Service') {
+            steps {
+                powershell '''
+                    $ErrorActionPreference = 'Stop'
+                    $path = Join-Path $env:WORKSPACE 'frontend\nginx.conf'
+                    $content = [System.IO.File]::ReadAllText($path)
+                    $content = $content.Replace('http://chatapp-api:8080', 'http://chatapp-jenkins-backend:8080')
+                    [System.IO.File]::WriteAllText($path, $content, (New-Object System.Text.UTF8Encoding($false)))
+                    if (-not $content.Contains('http://chatapp-jenkins-backend:8080')) {
+                        throw 'Frontend proxy target was not updated.'
+                    }
                 '''
             }
         }
 
         stage('Build Docker Images') {
             steps {
-                sh '''
-                    set -e
-
-                    docker build \
-                      -f ChatApp.Api/Dockerfile \
-                      -t "$API_IMAGE" .
-
-                    docker build \
-                      -f frontend/Dockerfile \
-                      -t "$FRONTEND_IMAGE" .
-                '''
-            }
-        }
-
-        stage('Validate Frontend Nginx') {
-            steps {
-                sh '''
-                    docker run --rm \
-                      --add-host chatapp-api:127.0.0.1 \
-                      --entrypoint nginx \
-                      "$FRONTEND_IMAGE" -t
+                bat '''
+                    @echo off
+                    docker build -f ChatApp.Api\Dockerfile -t "%API_IMAGE%" .
+                    if errorlevel 1 exit /b 1
+                    docker build -f frontend\Dockerfile -t "%FRONTEND_IMAGE%" .
+                    if errorlevel 1 exit /b 1
+                    docker run --rm --entrypoint nginx "%FRONTEND_IMAGE%" -t
+                    if errorlevel 1 exit /b 1
                 '''
             }
         }
 
         stage('Login to Azure and Push Images') {
             steps {
-                sh '''
-                    set -e
+                withCredentials([
+                    usernamePassword(credentialsId: 'azure-service-principal', usernameVariable: 'AZURE_CLIENT_ID', passwordVariable: 'AZURE_CLIENT_SECRET'),
+                    string(credentialsId: 'azure-tenant-id', variable: 'AZURE_TENANT_ID')
+                ]) {
+                    bat '''
+                        @echo off
+                        az login --service-principal --username "%AZURE_CLIENT_ID%" --password "%AZURE_CLIENT_SECRET%" --tenant "%AZURE_TENANT_ID%" --output none
+                        if errorlevel 1 exit /b 1
+                        az account set --subscription "%AZURE_SUBSCRIPTION_ID%"
+                        if errorlevel 1 exit /b 1
+                        az acr login --name "%ACR_NAME%"
+                        if errorlevel 1 exit /b 1
+                        docker push "%API_IMAGE%"
+                        if errorlevel 1 exit /b 1
+                        docker push "%FRONTEND_IMAGE%"
+                        if errorlevel 1 exit /b 1
+                    '''
+                }
+            }
+        }
 
-                    az login --identity --allow-no-subscriptions
-
-                    az account set \
-                      --subscription "$AZURE_SUBSCRIPTION_ID"
-
-                    az acr login \
-                      --name "$ACR_NAME" \
-                      --resource-group "$RESOURCE_GROUP"
-
-                    docker push "$API_IMAGE"
-                    docker push "$FRONTEND_IMAGE"
-
-                    echo "Both ChatApp images pushed successfully."
+        stage('Validate Helm Chart') {
+            steps {
+                bat '''
+                    @echo off
+                    helm lint "%CHART_PATH%" --set externalDatabase.enabled=false --set postgres.enabled=true --set ingress.enabled=false --set backend.image.tag="%IMAGE_TAG%" --set frontend.image.tag="%IMAGE_TAG%"
+                    if errorlevel 1 exit /b 1
+                    helm template "%HELM_RELEASE%" "%CHART_PATH%" --namespace "%K8S_NAMESPACE%" --set externalDatabase.enabled=false --set postgres.enabled=true --set ingress.enabled=false --set backend.image.tag="%IMAGE_TAG%" --set frontend.image.tag="%IMAGE_TAG%" > NUL
+                    if errorlevel 1 exit /b 1
                 '''
             }
         }
 
-        stage('Transfer Deployment Files') {
+        stage('Deploy to Dedicated AKS Namespace') {
             steps {
                 withCredentials([
-                    sshUserPrivateKey(
-                        credentialsId: 'chatapp-deploy-ssh',
-                        keyFileVariable: 'SSH_KEY',
-                        usernameVariable: 'SSH_USER'
-                    )
+                    usernamePassword(credentialsId: 'azure-service-principal', usernameVariable: 'AZURE_CLIENT_ID', passwordVariable: 'AZURE_CLIENT_SECRET'),
+                    string(credentialsId: 'azure-tenant-id', variable: 'AZURE_TENANT_ID'),
+                    string(credentialsId: 'chatapp-db-username', variable: 'DB_USERNAME'),
+                    string(credentialsId: 'chatapp-db-password', variable: 'DB_PASSWORD')
                 ]) {
-                    sh '''
-                        set -e
+                    bat '''
+                        @echo off
+                        az login --service-principal --username "%AZURE_CLIENT_ID%" --password "%AZURE_CLIENT_SECRET%" --tenant "%AZURE_TENANT_ID%" --output none
+                        if errorlevel 1 exit /b 1
+                        az account set --subscription "%AZURE_SUBSCRIPTION_ID%"
+                        if errorlevel 1 exit /b 1
+                        az aks get-credentials --resource-group "%RESOURCE_GROUP%" --name "%AKS_CLUSTER%" --overwrite-existing
+                        if errorlevel 1 exit /b 1
+                        kubectl get namespace "%K8S_NAMESPACE%"
+                        if errorlevel 1 exit /b 1
+                    '''
 
-                        SSH_OPTIONS="-i $SSH_KEY -o BatchMode=yes -o StrictHostKeyChecking=yes"
+                    powershell '''
+                        $ErrorActionPreference = 'Stop'
+                        $ns = $env:K8S_NAMESPACE
+                        $utf8 = New-Object System.Text.UTF8Encoding($false)
 
-                        ssh $SSH_OPTIONS \
-                          "$SSH_USER@$DEPLOY_HOST" \
-                          "mkdir -p /opt/chatapp/database/init"
+                        $pgData = @{
+                            apiVersion = 'v1'
+                            kind = 'Secret'
+                            metadata = @{ name = 'postgres-secret'; namespace = $ns }
+                            type = 'Opaque'
+                            data = @{
+                                POSTGRES_USER = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($env:DB_USERNAME))
+                                POSTGRES_PASSWORD = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($env:DB_PASSWORD))
+                                POSTGRES_DB = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('chatapp'))
+                            }
+                        } | ConvertTo-Json -Depth 8
+                        $pgData | kubectl apply -f -
+                        if ($LASTEXITCODE -ne 0) { throw 'Could not apply the namespace-local PostgreSQL secret.' }
 
-                        scp $SSH_OPTIONS \
-                          deploy/compose.yaml \
-                          "$SSH_USER@$DEPLOY_HOST:/opt/chatapp/compose.yaml"
+                        $connectionString = "Host=$($env:POSTGRES_SERVICE);Port=5432;Database=chatapp;Username=$($env:DB_USERNAME);Password=$($env:DB_PASSWORD)"
+                        $apiData = @{
+                            apiVersion = 'v1'
+                            kind = 'Secret'
+                            metadata = @{ name = 'chatapp-api-secret'; namespace = $ns }
+                            type = 'Opaque'
+                            data = @{
+                                ConnectionStrings__ChatApp = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($connectionString))
+                            }
+                        } | ConvertTo-Json -Depth 8
+                        $apiData | kubectl apply -f -
+                        if ($LASTEXITCODE -ne 0) { throw 'Could not apply the namespace-local API database secret.' }
+                    '''
 
-                        scp $SSH_OPTIONS \
-                          database/init/01-schema.sql \
-                          "$SSH_USER@$DEPLOY_HOST:/opt/chatapp/database/init/01-schema.sql"
-
-                        echo "Deployment files transferred."
+                    bat '''
+                        @echo off
+                        helm upgrade --install "%HELM_RELEASE%" "%CHART_PATH%" --namespace "%K8S_NAMESPACE%" --set externalDatabase.enabled=false --set postgres.enabled=true --set postgres.persistence.enabled=true --set ingress.enabled=false --set backend.image.tag="%IMAGE_TAG%" --set frontend.image.tag="%IMAGE_TAG%" --wait --timeout 10m
+                        if errorlevel 1 exit /b 1
+                        kubectl rollout status deployment/%HELM_RELEASE%-backend --namespace "%K8S_NAMESPACE%" --timeout=300s
+                        if errorlevel 1 exit /b 1
+                        kubectl rollout status deployment/%HELM_RELEASE%-frontend --namespace "%K8S_NAMESPACE%" --timeout=300s
+                        if errorlevel 1 exit /b 1
+                        kubectl rollout status deployment/%HELM_RELEASE%-postgres --namespace "%K8S_NAMESPACE%" --timeout=300s
+                        if errorlevel 1 exit /b 1
                     '''
                 }
             }
         }
 
-        stage('Deploy to Azure VM') {
+        stage('Verify Deployment and Database') {
             steps {
-                withCredentials([
-                    sshUserPrivateKey(
-                        credentialsId: 'chatapp-deploy-ssh',
-                        keyFileVariable: 'SSH_KEY',
-                        usernameVariable: 'SSH_USER'
-                    )
-                ]) {
-                    
-sh(
-    script: '''#!/bin/bash
-set -e
-
-ssh -i "$SSH_KEY" \\
-  -o BatchMode=yes \\
-  -o StrictHostKeyChecking=yes \\
-  "$SSH_USER@$DEPLOY_HOST" \\
-  "REGISTRY='$REGISTRY' IMAGE_TAG='$IMAGE_TAG' AZURE_SUBSCRIPTION_ID='$AZURE_SUBSCRIPTION_ID' ACR_NAME='$ACR_NAME' RESOURCE_GROUP='$RESOURCE_GROUP' bash -s" <<'REMOTE'
-set -euo pipefail
-
-az login --identity --allow-no-subscriptions
-az account set --subscription "$AZURE_SUBSCRIPTION_ID"
-az acr login --name "$ACR_NAME" --resource-group "$RESOURCE_GROUP"
-
-cd /opt/chatapp
-export REGISTRY IMAGE_TAG
-
-docker compose -f compose.yaml pull
-docker compose -f compose.yaml up -d --remove-orphans
-docker compose -f compose.yaml ps
-REMOTE
-'''
-)
-
-                }
-            }
-        }
-
-        stage('Verify Deployment') {
-            steps {
-                withCredentials([
-                    sshUserPrivateKey(
-                        credentialsId: 'chatapp-deploy-ssh',
-                        keyFileVariable: 'SSH_KEY',
-                        usernameVariable: 'SSH_USER'
-                    )
-                ]) {
-                    sh '''
-                        set -e
-
-                        ssh -i "$SSH_KEY" \
-                          -o BatchMode=yes \
-                          -o StrictHostKeyChecking=yes \
-                          "$SSH_USER@$DEPLOY_HOST" \
-                          'set -e
-                           echo "Checking frontend..."
-                           curl -fsS --retry 12 --retry-connrefused \
-                             --retry-delay 5 http://localhost/ > /dev/null
-
-                           echo "Checking database health endpoint..."
-                           curl -fsS --retry 12 --retry-connrefused \
-                             --retry-delay 5 \
-                             http://localhost/health/database
-
-                           echo
-                           echo "Deployment verification successful."'
-                    '''
-                }
+                bat '''
+                    @echo off
+                    kubectl get pods,services,pvc --namespace "%K8S_NAMESPACE%"
+                    if errorlevel 1 exit /b 1
+                    kubectl run chatapp-jenkins-healthcheck --namespace "%K8S_NAMESPACE%" --rm -i --restart=Never --image=curlimages/curl:8.12.1 -- curl --fail --retry 12 --retry-connrefused --retry-delay 5 http://%API_SERVICE%:8080/health/database
+                    if errorlevel 1 exit /b 1
+                    echo ChatApp deployment and database health check succeeded.
+                '''
             }
         }
     }
 
     post {
         success {
-            echo 'ChatApp CI/CD pipeline completed successfully!'
-            echo 'Images published and deployment verified.'
+            echo 'ChatApp CI/CD pipeline completed successfully in the chatapp-jenkins namespace.'
         }
-
         failure {
-            echo 'ChatApp CI/CD pipeline failed. Check the stage logs.'
+            echo 'ChatApp CI/CD pipeline failed. Review the stage logs; production namespace was not targeted.'
+        }
+        always {
+            bat 'az logout 2>NUL || exit /b 0'
         }
     }
 }
