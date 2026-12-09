@@ -1,0 +1,19 @@
+{{- if and .Values.postgres.enabled (not .Values.externalDatabase.enabled) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.postgres.service.name | default (include "chatapp.postgres.fullname" .) }}
+  labels:
+    {{- include "chatapp.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "chatapp.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+  ports:
+    - name: postgres
+      port: {{ .Values.postgres.service.port }}
+      targetPort: postgres
+      protocol: TCP
+{{- end }}

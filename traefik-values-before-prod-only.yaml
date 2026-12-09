@@ -1,0 +1,69 @@
+
+deployment:
+  enabled: true
+  kind: Deployment
+  replicas: 1
+
+  initContainers:
+    - name: volume-permissions
+      image: busybox:1.36
+      command:
+        - sh
+        - -c
+        - touch /data/acme.json /data/acme-prod.json && chmod 600 /data/acme.json /data/acme-prod.json
+      volumeMounts:
+        - name: data
+          mountPath: /data
+
+ingressClass:
+  enabled: true
+  isDefaultClass: false
+  name: traefik
+
+service:
+  enabled: true
+  spec:
+    type: LoadBalancer
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 512Mi
+
+nodeSelector:
+  kubernetes.azure.com/mode: system
+
+persistence:
+  enabled: true
+  name: data
+  accessMode: ReadWriteOnce
+  size: 1Gi
+  storageClass: default
+  path: /data
+
+podSecurityContext:
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: mgsm4343@gmail.com
+      caServer: https://acme-staging-v02.api.letsencrypt.org/directory
+      profile: shortlived
+      disableCommonName: true
+      storage: /data/acme.json
+      httpChallenge:
+        entryPoint: web
+  letsencrypt-prod:
+    acme:
+      email: mgsm4343@gmail.com
+      caServer: https://acme-v02.api.letsencrypt.org/directory
+      profile: shortlived
+      disableCommonName: true
+      storage: /data/acme-prod.json
+      httpChallenge:
+        entryPoint: web

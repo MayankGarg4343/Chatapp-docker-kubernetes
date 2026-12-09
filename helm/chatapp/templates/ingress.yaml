@@ -1,0 +1,46 @@
+
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "chatapp.fullname" . }}
+  labels:
+    {{- include "chatapp.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className | quote }}
+  rules:
+    {{- range .Values.ingress.hosts }}
+    - {{- if .host }}
+      host: {{ .host | quote }}
+      {{- end }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path | quote }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ if eq .service "frontend" }}{{ include "chatapp.frontend.fullname" $ }}{{ else }}{{ include "chatapp.backend.fullname" $ }}{{ end }}
+                port:
+                  number: {{ if eq .service "frontend" }}{{ $.Values.frontend.service.port }}{{ else }}{{ $.Values.backend.service.port }}{{ end }}
+          {{- end }}
+    {{- end }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - secretName: {{ .Values.ingress.tls.secretName | quote }}
+      {{- $hosts := list }}
+      {{- range .Values.ingress.hosts }}
+      {{- if .host }}
+      {{- $hosts = append $hosts .host }}
+      {{- end }}
+      {{- end }}
+      {{- if $hosts }}
+      hosts:
+        {{- toYaml $hosts | nindent 8 }}
+      {{- end }}
+  {{- end }}
+{{- end }}

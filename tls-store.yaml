@@ -1,0 +1,11 @@
+
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata:
+  name: default
+  namespace: chatapp
+spec:
+  defaultGeneratedCert:
+    resolver: letsencrypt-prod
+    domain:
+      main: "172.128.8.28"

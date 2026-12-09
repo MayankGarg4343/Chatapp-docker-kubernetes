@@ -1,0 +1,4 @@
+otelCollectorEndpoint: https://ingest.in2.signoz.cloud:443
+otelInsecure: false
+signozIngestionKeyExistingSecret: signoz-api-key
+signozIngestionKeyExistingSecretKey: api-key

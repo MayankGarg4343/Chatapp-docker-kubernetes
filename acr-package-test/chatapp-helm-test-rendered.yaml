@@ -1,0 +1,140 @@
+---
+# Source: chatapp/templates/frontend-pdb.yaml
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: chatapp-helm-test-frontend
+  labels:
+    helm.sh/chart: chatapp-0.1.0
+    app.kubernetes.io/name: chatapp
+    app.kubernetes.io/instance: chatapp-helm-test
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: chatapp
+      app.kubernetes.io/instance: chatapp-helm-test
+      app.kubernetes.io/component: frontend
+---
+# Source: chatapp/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: chatapp-helm-test
+  labels:
+    helm.sh/chart: chatapp-0.1.0
+    app.kubernetes.io/name: chatapp
+    app.kubernetes.io/instance: chatapp-helm-test
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+automountServiceAccountToken: false
+---
+# Source: chatapp/templates/frontend-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: chatapp-helm-test-frontend
+  labels:
+    helm.sh/chart: chatapp-0.1.0
+    app.kubernetes.io/name: chatapp
+    app.kubernetes.io/instance: chatapp-helm-test
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: frontend
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: chatapp
+    app.kubernetes.io/instance: chatapp-helm-test
+    app.kubernetes.io/component: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      protocol: TCP
+
+---
+# Source: chatapp/templates/frontend.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chatapp-helm-test-frontend
+  labels:
+    helm.sh/chart: chatapp-0.1.0
+    app.kubernetes.io/name: chatapp
+    app.kubernetes.io/instance: chatapp-helm-test
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/component: frontend
+spec:
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: chatapp
+      app.kubernetes.io/instance: chatapp-helm-test
+      app.kubernetes.io/component: frontend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: chatapp
+        app.kubernetes.io/instance: chatapp-helm-test
+        app.kubernetes.io/component: frontend
+    spec:
+      serviceAccountName: chatapp-helm-test
+      automountServiceAccountToken: false
+      nodeSelector:
+        workload: chatapp
+      tolerations:
+        - effect: NoSchedule
+          key: dedicated
+          operator: Equal
+          value: chatapp
+      containers:
+        - name: chatapp-frontend
+          image: "chatappacr1.azurecr.io/chatapp-frontend:v1"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          resources:
+            limits:
+              cpu: 300m
+              memory: 256Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+
+---
+# Source: chatapp/templates/frontend-hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: chatapp-helm-test-frontend
+  labels:
+    helm.sh/chart: chatapp-0.1.0
+    app.kubernetes.io/name: chatapp
+    app.kubernetes.io/instance: chatapp-helm-test
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: chatapp-helm-test-frontend
+  minReplicas: 1
+  maxReplicas: 2
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70

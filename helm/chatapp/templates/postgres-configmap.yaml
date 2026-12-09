@@ -1,0 +1,11 @@
+{{- if and .Values.postgres.enabled (not .Values.externalDatabase.enabled) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "chatapp.postgres.fullname" . }}-init
+  labels:
+    {{- include "chatapp.labels" . | nindent 4 }}
+data:
+  01-schema.sql: |
+{{ .Files.Get "files/01-schema.sql" | indent 4 }}
+{{- end }}

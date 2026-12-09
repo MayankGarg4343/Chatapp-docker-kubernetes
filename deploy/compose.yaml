@@ -1,0 +1,48 @@
+services:
+  frontend:
+    image: ${REGISTRY}/chatapp-frontend:${IMAGE_TAG}
+    container_name: chatapp-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - chatapp-api
+    networks:
+      - chatapp-network
+    restart: unless-stopped
+
+  chatapp-api:
+    image: ${REGISTRY}/chatapp-api:${IMAGE_TAG}
+    container_name: chatapp-api
+    env_file:
+      - .env
+    depends_on:
+      chatapp-db:
+        condition: service_healthy
+    networks:
+      - chatapp-network
+    restart: unless-stopped
+
+  chatapp-db:
+    image: postgres:17-alpine
+    container_name: chatapp-db
+    env_file:
+      - .env
+    volumes:
+      - chatapp-postgres-data:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - chatapp-network
+    restart: unless-stopped
+
+networks:
+  chatapp-network:
+    driver: bridge
+
+volumes:
+  chatapp-postgres-data:
+    external: true

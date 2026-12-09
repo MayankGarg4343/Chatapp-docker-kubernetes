@@ -1,0 +1,127 @@
+
+global:
+  imageRegistry: chatappacr1.azurecr.io
+  imagePullSecrets: []
+
+backend:
+  database:
+    secretName: chatapp-api-secret
+    secretKey: ConnectionStrings__ChatApp
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: chatapp-api
+    tag: v1
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8080
+    targetPort: 8080
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 2
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+
+frontend:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: chatapp-frontend
+    tag: v1
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 80
+    targetPort: 80
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 300m
+      memory: 256Mi
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 2
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+
+postgres:
+  enabled: true
+
+  image:
+    repository: postgres
+    tag: "17"
+    pullPolicy: IfNotPresent
+
+  service:
+    name: ""
+    port: 5432
+
+  auth:
+    existingSecret: postgres-secret
+    database: chatapp
+    username: chatappuser
+
+  persistence:
+    enabled: true
+    existingClaim: ""
+    storageClass: default
+    accessMode: ReadWriteOnce
+    size: 8Gi
+
+externalDatabase:
+  enabled: true
+  existingSecret: chatapp-api-secret
+  secretKey: ConnectionStrings__ChatApp
+
+ingress:
+  enabled: true
+  className: traefik
+  annotations: {}
+  hosts:
+    - host: ""
+      paths:
+        - path: /api
+          pathType: Prefix
+          service: backend
+        - path: /
+          pathType: Prefix
+          service: frontend
+  tls:
+    enabled: false
+    secretName: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  automount: false
+
+rbac:
+  create: false
+
+nodeScheduling:
+  nodeSelector:
+    workload: chatapp
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: chatapp
+      effect: NoSchedule
+
+config:
+  aspnetcoreHttpPorts: 8080
