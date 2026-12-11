@@ -139,6 +139,11 @@ stage('Build and Test API') {
 
         stage('Deploy to Dedicated AKS Namespace') {
             steps {
+                script {
+                    // Use an isolated kubeconfig for this Jenkins workspace.
+                    // This avoids inheriting a stale or unrelated Windows user context.
+                    env.KUBECONFIG = "${env.WORKSPACE}\\.kube\\config"
+                }
                 withCredentials([
                     usernamePassword(credentialsId: 'azure-service-principal', usernameVariable: 'AZURE_CLIENT_ID', passwordVariable: 'AZURE_CLIENT_SECRET'),
                     string(credentialsId: 'azure-tenant-id', variable: 'AZURE_TENANT_ID'),
@@ -151,7 +156,13 @@ stage('Build and Test API') {
                         if errorlevel 1 exit /b 1
                         az account set --subscription "%AZURE_SUBSCRIPTION_ID%"
                         if errorlevel 1 exit /b 1
-                        az aks get-credentials --resource-group "%RESOURCE_GROUP%" --name "%AKS_CLUSTER%" --overwrite-existing
+                        if not exist "%WORKSPACE%\\.kube" mkdir "%WORKSPACE%\\.kube"
+                        if errorlevel 1 exit /b 1
+                        az aks get-credentials --resource-group "%RESOURCE_GROUP%" --name "%AKS_CLUSTER%" --file "%KUBECONFIG%" --overwrite-existing
+                        if errorlevel 1 exit /b 1
+                        kubelogin convert-kubeconfig -l azurecli --kubeconfig "%KUBECONFIG%"
+                        if errorlevel 1 exit /b 1
+                        kubectl config current-context
                         if errorlevel 1 exit /b 1
                         kubectl get namespace "%K8S_NAMESPACE%"
                         if errorlevel 1 exit /b 1
