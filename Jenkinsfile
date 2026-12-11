@@ -170,7 +170,6 @@ stage('Build and Test API') {
                         }
 
                         & 'C:\Tools\Kubelogin\kubelogin.exe' convert-kubeconfig -l azurecli --kubeconfig $env:KUBECONFIG
-if ($LASTEXITCODE -ne 0) { throw 'kubelogin conversion failed.' }
                         if ($LASTEXITCODE -ne 0) { throw 'Could not configure kubelogin for the AKS kubeconfig.' }
 
                         kubectl config current-context
