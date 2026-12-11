@@ -140,9 +140,9 @@ stage('Build and Test API') {
         stage('Deploy to Dedicated AKS Namespace') {
             steps {
                 script {
-                    // One explicit kubeconfig path shared by all deployment steps.
-                    env.KUBECONFIG = "${env.WORKSPACE}\\.kube\\config"
-                }
+    env.KUBECONFIG = "${env.WORKSPACE}\\.kube\\config"
+    env.PATH = "C:\\Tools\\Kubelogin;${env.PATH}"
+}
                 withCredentials([
                     usernamePassword(credentialsId: 'azure-service-principal', usernameVariable: 'AZURE_CLIENT_ID', passwordVariable: 'AZURE_CLIENT_SECRET'),
                     string(credentialsId: 'azure-tenant-id', variable: 'AZURE_TENANT_ID'),
@@ -151,6 +151,12 @@ stage('Build and Test API') {
                 ]) {
                     powershell '''
                         $ErrorActionPreference = 'Stop'
+
+                        $env:PATH = "C:\Tools\Kubelogin;$env:PATH"
+
+if (-not (Test-Path 'C:\Tools\Kubelogin\kubelogin.exe')) {
+    throw 'kubelogin.exe is missing from C:\Tools\Kubelogin.'
+}
 
                         # Create and use the same kubeconfig in this process.
                         $kubeDir = Join-Path $env:WORKSPACE '.kube'
