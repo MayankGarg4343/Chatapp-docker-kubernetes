@@ -96,7 +96,7 @@ stage('Build and Test API') {
                     if errorlevel 1 exit /b 1
                     docker build -f frontend\\Dockerfile -t "%FRONTEND_IMAGE%" .
                     if errorlevel 1 exit /b 1
-                    docker run --rm --entrypoint nginx "%FRONTEND_IMAGE%" -t
+                    docker run --rm --entrypoint sh "%FRONTEND_IMAGE%" -c "sed 's/chatapp-api:8080/127.0.0.1:8080/' /etc/nginx/conf.d/default.conf > /tmp/default.conf && nginx -t -c /etc/nginx/nginx.conf"
                     if errorlevel 1 exit /b 1
                 '''
             }
