@@ -57,15 +57,21 @@ pipeline {
             }
         }
 
-        stage('Build and Test API') {
-            steps {
-                bat '''
-                    @echo off
-                    docker run --rm -v "%WORKSPACE%:/src" -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet test ChatApp.slnx --configuration Release
-                    if errorlevel 1 exit /b 1
-                '''
-            }
-        }
+        
+stage('Build and Test API') {
+    steps {
+        bat '''
+            @echo off
+            docker run --rm ^
+                -v "%WORKSPACE%:/workspace:ro" ^
+                mcr.microsoft.com/dotnet/sdk:10.0 ^
+                sh -c "mkdir -p /tmp/src && cp -a /workspace/. /tmp/src/ && find /tmp/src -type d \\( -name bin -o -name obj \\) -prune -exec rm -rf {} + && cd /tmp/src && dotnet test ChatApp.slnx --configuration Release"
+
+            if errorlevel 1 exit /b 1
+        '''
+    }
+}
+
 
         stage('Prepare Frontend for AKS Service') {
             steps {
