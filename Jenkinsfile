@@ -141,7 +141,7 @@ stage('Build and Test API') {
             steps {
                 script {
     env.KUBECONFIG = "${env.WORKSPACE}\\.kube\\config"
-    env.PATH = "C:\\Tools\\Kubelogin;${env.PATH}"
+    env.PATH = "C:/Tools/Kubelogin;${env.PATH}"
 }
                 withCredentials([
                     usernamePassword(credentialsId: 'azure-service-principal', usernameVariable: 'AZURE_CLIENT_ID', passwordVariable: 'AZURE_CLIENT_SECRET'),
@@ -152,10 +152,10 @@ stage('Build and Test API') {
                     powershell '''
                         $ErrorActionPreference = 'Stop'
 
-                        $env:PATH = "C:\Tools\Kubelogin;$env:PATH"
+                        $env:PATH = "C:/Tools/Kubelogin;$env:PATH"
 
-if (-not (Test-Path 'C:\Tools\Kubelogin\kubelogin.exe')) {
-    throw 'kubelogin.exe is missing from C:\Tools\Kubelogin.'
+if (-not (Test-Path 'C:/Tools/Kubelogin/kubelogin.exe')) {
+    throw 'kubelogin.exe is missing from C:/Tools/Kubelogin.'
 }
 
                         # Create and use the same kubeconfig in this process.
