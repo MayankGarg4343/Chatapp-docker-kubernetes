@@ -169,7 +169,7 @@ stage('Build and Test API') {
                             throw 'Azure CLI did not create the expected AKS kubeconfig.'
                         }
 
-                        & 'C:\Tools\Kubelogin\kubelogin.exe' convert-kubeconfig -l azurecli --kubeconfig $env:KUBECONFIG
+                        & "C:/Tools/Kubelogin/kubelogin.exe" convert-kubeconfig -l azurecli --kubeconfig $env:KUBECONFIG
                         if ($LASTEXITCODE -ne 0) { throw 'Could not configure kubelogin for the AKS kubeconfig.' }
 
                         kubectl config current-context
