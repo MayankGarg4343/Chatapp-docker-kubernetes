@@ -110,11 +110,11 @@ stage('Build and Test API') {
                 ]) {
                     bat '''
                         @echo off
-                        az login --service-principal --username "%AZURE_CLIENT_ID%" --password "%AZURE_CLIENT_SECRET%" --tenant "%AZURE_TENANT_ID%" --output none
+                        call az login --service-principal --username "%AZURE_CLIENT_ID%" --password "%AZURE_CLIENT_SECRET%" --tenant "%AZURE_TENANT_ID%" --output none
                         if errorlevel 1 exit /b 1
-                        az account set --subscription "%AZURE_SUBSCRIPTION_ID%"
+                        call az account set --subscription "%AZURE_SUBSCRIPTION_ID%"
                         if errorlevel 1 exit /b 1
-                        az acr login --name "%ACR_NAME%"
+                        call az acr login --name "%ACR_NAME%"
                         if errorlevel 1 exit /b 1
                         docker push "%API_IMAGE%"
                         if errorlevel 1 exit /b 1
@@ -249,7 +249,7 @@ if (-not (Test-Path 'C:/Tools/Kubelogin/kubelogin.exe')) {
             echo 'ChatApp CI/CD pipeline failed. Review the stage logs; production namespace was not targeted.'
         }
         always {
-            bat 'az logout 2>NUL || exit /b 0'
+            bat 'call az logout 2>NUL || exit /b 0'
         }
     }
 }
