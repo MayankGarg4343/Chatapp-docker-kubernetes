@@ -116,10 +116,38 @@ stage('Build and Test API') {
                         if errorlevel 1 exit /b 1
                         call az acr login --name "%ACR_NAME%"
                         if errorlevel 1 exit /b 1
+                        echo Pushing API image: %API_IMAGE%
+                        set "PUSH_ATTEMPT=0"
+                        :push_api
+                        set /a PUSH_ATTEMPT+=1
+                        echo API image push attempt %PUSH_ATTEMPT% of 4
                         docker push "%API_IMAGE%"
-                        if errorlevel 1 exit /b 1
+                        if not errorlevel 1 goto push_api_done
+                        if %PUSH_ATTEMPT% GEQ 4 (
+                            echo ERROR: API image push failed after 4 attempts.
+                            exit /b 1
+                        )
+                        echo API push failed. Waiting 20 seconds before retry...
+                        timeout /t 20 /nobreak >NUL
+                        goto push_api
+                        :push_api_done
+
+                        echo Pushing frontend image: %FRONTEND_IMAGE%
+                        set "PUSH_ATTEMPT=0"
+                        :push_frontend
+                        set /a PUSH_ATTEMPT+=1
+                        echo Frontend image push attempt %PUSH_ATTEMPT% of 4
                         docker push "%FRONTEND_IMAGE%"
-                        if errorlevel 1 exit /b 1
+                        if not errorlevel 1 goto push_frontend_done
+                        if %PUSH_ATTEMPT% GEQ 4 (
+                            echo ERROR: Frontend image push failed after 4 attempts.
+                            exit /b 1
+                        )
+                        echo Frontend push failed. Waiting 20 seconds before retry...
+                        timeout /t 20 /nobreak >NUL
+                        goto push_frontend
+                        :push_frontend_done
+                        echo Both ChatApp images were pushed successfully.
                     '''
                 }
             }
