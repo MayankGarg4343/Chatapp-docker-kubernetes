@@ -1,0 +1,28 @@
+backend:
+  enabled: true
+  image:
+    repository: chatapp-api
+    tag: b0bdadd2e962
+
+frontend:
+  enabled: true
+  image:
+    repository: chatapp-frontend
+    tag: b0bdadd2e962
+
+global:
+  imageRegistry: chatappacr1.azurecr.io
+
+postgres:
+  enabled: true
+  auth:
+    existingSecret: postgres-secret
+  persistence:
+    enabled: true
+    size: 8Gi
+
+externalDatabase:
+  enabled: false
+
+ingress:
+  enabled: false
