@@ -6,6 +6,7 @@ backend:
 
 frontend:
   enabled: true
+  backendService: chatapp-argocd-backend
   image:
     repository: chatapp-frontend
     tag: b0bdadd2e962
