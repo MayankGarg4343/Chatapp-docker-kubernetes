@@ -2,14 +2,14 @@ backend:
   enabled: true
   image:
     repository: chatapp-api
-    tag: b0bdadd2e962
+    tag: 6ce7100cc48b
 
 frontend:
   enabled: true
   backendService: chatapp-argocd-backend
   image:
     repository: chatapp-frontend
-    tag: b0bdadd2e962
+    tag: 6ce7100cc48b
 
 global:
   imageRegistry: chatappacr1.azurecr.io
