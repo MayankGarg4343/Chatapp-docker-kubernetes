@@ -1,4 +1,3 @@
-
 {{- if .Values.frontend.enabled }}
 apiVersion: apps/v1
 kind: Deployment
@@ -45,6 +44,9 @@ spec:
         - name: chatapp-frontend
           image: "{{ .Values.global.imageRegistry }}/{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}"
           imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
+          env:
+            - name: BACKEND_SERVICE
+              value: {{ .Values.frontend.backendService | quote }}
           ports:
             - name: http
               containerPort: {{ .Values.frontend.service.targetPort }}
