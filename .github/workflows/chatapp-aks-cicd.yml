@@ -82,7 +82,7 @@ jobs:
         env:
           IMAGE_TAG: ${{ steps.image.outputs.tag }}
         run: |
-          docker run --rm -e BACKEND_SERVICE=chatapp-jenkins-backend "$REGISTRY/chatapp-frontend:$IMAGE_TAG" nginx -t
+          docker run --rm -e BACKEND_SERVICE=127.0.0.1 "$REGISTRY/chatapp-frontend:$IMAGE_TAG" nginx -t
 
       - name: Validate Helm chart
         run: |
